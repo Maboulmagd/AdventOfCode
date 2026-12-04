@@ -10,7 +10,7 @@
 #include <vector>
 #include <cassert>
 
-static constexpr std::size_t min_heap_max_capacity = 3;
+static constexpr std::size_t heap_max_capacity = 3;
 
 const std::vector<int32_t> ParseInputFile(const std::filesystem::path& input_file) {
     std::vector<int32_t> ids;
@@ -30,11 +30,34 @@ struct LowestCount {
     }
 };
 
-const int32_t FindMultiplicativeProductOfThreeMostFrequentNumbers(const std::vector<int32_t>& ids) {
+struct HighestCount {
+    bool operator()(const std::pair<int32_t, int32_t>& lhs, const std::pair<int32_t, int32_t>& rhs) const {
+        return lhs.second < rhs.second;
+    }
+};
+
+template<typename Heap, typename Pred>
+void consider(Heap& heap, const std::pair<int32_t, int32_t>& id_and_count, Pred pred) {
+    if (heap.size() < heap_max_capacity) {
+        heap.push(id_and_count);
+    }
+    else {
+        assert(heap.size() == heap_max_capacity);
+
+        const auto& top = heap.top();
+        if (pred(id_and_count, top)) {
+            heap.pop();
+            heap.push(id_and_count);
+        }
+    }
+}
+
+const std::pair<int32_t, int32_t> FindMultiplicativeProductOfThreeMostAndLeastFrequentNumbers(const std::vector<int32_t>& ids) {
     std::unordered_map<int32_t, int32_t> id_count;
     id_count.reserve(ids.size());
 
     std::priority_queue<std::pair<int32_t, int32_t>, std::vector<std::pair<int32_t, int32_t>>, LowestCount> min_heap;
+    std::priority_queue<std::pair<int32_t, int32_t>, std::vector<std::pair<int32_t, int32_t>>, HighestCount> max_heap; 
 
     // Iterating by copy for 4 byte here is not an issue and actually can be faster than ref/ptr which is also 4 bytes at minimum
     for (const int32_t id : ids) {
@@ -42,27 +65,24 @@ const int32_t FindMultiplicativeProductOfThreeMostFrequentNumbers(const std::vec
     }
 
     for (const auto& id_and_count : id_count) {
-        if (min_heap.size() < min_heap_max_capacity) {
-            min_heap.push(id_and_count);
-        }
-        else {
-            assert(min_heap.size() == min_heap_max_capacity);
-    
-            const auto& top = min_heap.top();
-            if (top.second < id_and_count.second) {
-                min_heap.pop();
-                min_heap.push(id_and_count);
-            }
-        }    
+        consider(min_heap, id_and_count, LowestCount{});
+        consider(max_heap, id_and_count, HighestCount{});
     }
 
     // priority_queue has no iterators; drain it to multiply the three ids.
-    int32_t result = 1;
+    int32_t most_freq_result = 1;
     while (!min_heap.empty()) {
-        result *= min_heap.top().first;
+        most_freq_result *= min_heap.top().first;
         min_heap.pop();
     }
-    return result;
+
+    int32_t least_freq_result = 1;
+    while (!max_heap.empty()) {
+        least_freq_result *= max_heap.top().first;
+        max_heap.pop();
+    }
+
+    return std::make_pair(most_freq_result, least_freq_result);
 }
 
 int main(int argc, char* argv[]) {
@@ -84,11 +104,17 @@ int main(int argc, char* argv[]) {
     // Goal is read input from file and process it to find the multiplicative product of the three most frequent numbers
     // I think 2 functions needed for this:
     // 1. Function that parses the file and convert each line to an int, push into vector of ints.
-    // 2. Function that iterates through the vector of ints and updates our hashmap and the min heap then returns the multiplicative product of the three most frequent numbers
+    // 2. Function that iterates through the vector of ints and updates our hashmap and the min heap then returns the multiplicative product of the three most and least frequent numbers
 
+    // Time: O(N) | Space: O(N)
     const std::vector<int32_t> ids = ParseInputFile(argv[1]);
-    const int32_t product = FindMultiplicativeProductOfThreeMostFrequentNumbers(ids);
-    std::cout << product << std::endl;
+
+    // Time: O(N) + O(U log K) where U is number of unique ids and K is 3 in this case.
+    // Space: O(U) for the hashmap + O(K) for the heaps
+    const auto& res = FindMultiplicativeProductOfThreeMostAndLeastFrequentNumbers(ids);
+    std::cout << res.first << " " << res.second << std::endl;
+
+    // We could get rid of vector entirely to reduce space to just O(U) but I like to have clean input, besides we still MUST spend O(N) time reading the file anyways.
 
     return EXIT_SUCCESS;
 }
